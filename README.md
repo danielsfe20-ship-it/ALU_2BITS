@@ -1,42 +1,77 @@
 ![](../../workflows/gds/badge.svg) ![](../../workflows/docs/badge.svg) ![](../../workflows/test/badge.svg) ![](../../workflows/fpga/badge.svg)
 
-# Tiny Tapeout Verilog Project Template
+This project implements a **2-bit Arithmetic Logic Unit (ALU)** wrapped inside the standard Tiny Tapeout interface (`tt_um_alu_2bit`).
 
-- [Read the documentation for project](docs/info.md)
+It takes two 3-bit operands (**A** and **B**) and a 2-bit operation code (**op**) to produce a 4-bit result (**Y**) along with three status flags: **Carry/Borrow (C)**, **Zero (Z)** and **Error (E)**.
 
-## What is Tiny Tapeout?
+The design is fully combinational.
 
-Tiny Tapeout is an educational project that aims to make it easier and cheaper than ever to get your digital and analog designs manufactured on a real chip.
+### Pin mapping
 
-To learn more and get started, visit https://tinytapeout.com.
+- **Inputs** (`ui_in`):
+  - `ui_in[2:0]` → Operand **A** (a2 a1 a0)
+  - `ui_in[5:3]` → Operand **B** (b2 b1 b0)
+  - `ui_in[7:6]` → Operation code **op** (op1 op0)
 
-## Set up your Verilog project
+- **Outputs** (`uo_out`):
+  - `uo_out[3:0]` → Result **Y** (y3 y2 y1 y0)
+  - `uo_out[4]`   → Carry / Borrow flag (**C**)
+  - `uo_out[5]`   → Zero flag (**Z**)
+  - `uo_out[6]`   → Error flag (**E**) – active on division by zero
+  - `uo_out[7]`   → Not used (tied to 0)
 
-1. Add your Verilog files to the `src` folder.
-2. Edit the [info.yaml](info.yaml) and update information about your project, paying special attention to the `source_files` and `top_module` properties. If you are upgrading an existing Tiny Tapeout project, check out our [online info.yaml migration tool](https://tinytapeout.github.io/tt-yaml-upgrade-tool/).
-3. Edit [docs/info.md](docs/info.md) and add a description of your project.
-4. Adapt the testbench to your design. See [test/README.md](test/README.md) for more information.
+- Bidirectional pins (`uio`) are not used (`uio_oe = 0`, `uio_out = 0`).
 
-The GitHub action will automatically build the ASIC files using [LibreLane](https://www.zerotoasiccourse.com/terminology/librelane/).
+### Operations and flags
 
-## Enable GitHub actions to build the results page
+| op[1:0] | Operation      | Description                                      | Flags          |
+|---------|----------------|--------------------------------------------------|----------------|
+| `00`    | **ADD**        | Y = A + B                                        | Z              |
+| `01`    | **SUB**        | Y = A − B                                        | C (borrow), Z  |
+| `10`    | **MUL**        | Y = (A × B)[3:0]                                 | C (overflow), Z|
+| `11`    | **DIV**        | Y = A / B (integer quotient)                     | E, Z           |
 
-- [Enabling GitHub Pages](https://tinytapeout.com/faq/#my-github-action-is-failing-on-the-pages-part)
+**Flag details:**
+- **C (Carry/Borrow)**: 
+  - Subtraction → 1 when A < B (borrow)
+  - Multiplication → 1 when the product needs more than 4 bits
+- **Z (Zero)**: 1 when the result Y is zero **and** there is no carry and no error
+- **E (Error)**: 1 only when dividing by zero (B = 0)
 
-## Resources
+### Function select (op) specification
 
-- [FAQ](https://tinytapeout.com/faq/)
-- [Digital design lessons](https://tinytapeout.com/digital_design/)
-- [Learn how semiconductors work](https://tinytapeout.com/siliwiz/)
-- [Join the community](https://tinytapeout.com/discord)
-- [Build your design locally](https://www.tinytapeout.com/guides/local-hardening/)
+| op   | Binary | Operation | Result                    |
+|------|--------|-----------|---------------------------|
+| 0    | `00`   | ADD       | Y = A + B                 |
+| 1    | `01`   | SUB       | Y = A − B                 |
+| 2    | `10`   | MUL       | Y = (A × B)[3:0]          |
+| 3    | `11`   | DIV       | Y = A / B  (E=1 if B=0)   |
 
-## What next?
+## How to test
 
-- [Submit your design to the next shuttle](https://app.tinytapeout.com/).
-- Edit [this README](README.md) and explain your design, how it works, and how to test it.
-- Share your project on your social network of choice:
-  - LinkedIn [#tinytapeout](https://www.linkedin.com/search/results/content/?keywords=%23tinytapeout) [@TinyTapeout](https://www.linkedin.com/company/100708654/)
-  - Mastodon [#tinytapeout](https://chaos.social/tags/tinytapeout) [@matthewvenn](https://chaos.social/@matthewvenn)
-  - X (formerly Twitter) [#tinytapeout](https://twitter.com/hashtag/tinytapeout) [@tinytapeout](https://twitter.com/tinytapeout)
-  - Bluesky [@tinytapeout.com](https://bsky.app/profile/tinytapeout.com)
+1. Set `ena = 1`.
+2. Place the values on the input pins:
+   - `ui_in[2:0]` = A (0–7)
+   - `ui_in[5:3]` = B (0–7)
+   - `ui_in[7:6]` = Operation code
+3. Read the result on `uo_out[3:0]` and the flags on `uo_out[6:4]`.
+
+**Example tests:**
+
+| A | B | op  | Expected Y | C | Z | E | Description           |
+|---|---|-----|------------|---|---|---|-----------------------|
+| 3 | 2 | 00  | 5          | 0 | 0 | 0 | 3 + 2 = 5             |
+| 5 | 2 | 01  | 3          | 0 | 0 | 0 | 5 − 2 = 3             |
+| 2 | 5 | 01  | 13         | 1 | 0 | 0 | 2 − 5 (borrow)        |
+| 3 | 3 | 10  | 9          | 0 | 0 | 0 | 3 × 3 = 9             |
+| 5 | 5 | 10  | 9          | 1 | 0 | 0 | 5 × 5 = 25 → overflow |
+| 6 | 2 | 11  | 3          | 0 | 0 | 0 | 6 / 2 = 3             |
+| 4 | 0 | 11  | 0          | 0 | 0 | 1 | Division by zero      |
+
+## External hardware
+
+No specialized external hardware is required. The design is fully self-contained.
+
+Optional recommendations:
+- DIP switches or a microcontroller to drive the 8 input bits (`ui_in`)
+- LEDs to display the 4-bit result and the 3 status flags (C, Z, E)
