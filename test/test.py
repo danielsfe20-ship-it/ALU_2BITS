@@ -12,7 +12,7 @@ def pack_inputs(a, b, op):
 async def test_alu_2bit(dut):
     """Prueba completa de la ALU 2 bits"""
 
-    # Reloj (aunque el diseño es combinacional, el testbench lo necesita)
+    # Reloj (aunque el diseño es combinacional)
     clock = Clock(dut.clk, 10, units="us")
     cocotb.start_soon(clock.start())
 
@@ -28,9 +28,9 @@ async def test_alu_2bit(dut):
     # =====================================================
     # Casos de prueba
     # =====================================================
-
     test_cases = [
         # (a, b, op, expected_y, expected_c, expected_z, expected_e, descripción)
+
         # SUMA (op = 00)
         (1, 2, 0b00, 3, 0, 0, 0, "1 + 2 = 3"),
         (3, 4, 0b00, 7, 0, 0, 0, "3 + 4 = 7"),
@@ -39,13 +39,13 @@ async def test_alu_2bit(dut):
 
         # RESTA (op = 01)
         (5, 2, 0b01, 3, 0, 0, 0, "5 - 2 = 3"),
-        (2, 5, 0b01, 13, 1, 0, 0, "2 - 5 → préstamo (dif[3]=1)"),  # 2-5 en 4 bits con extensión
+        (2, 5, 0b01, 13, 1, 0, 0, "2 - 5 → préstamo"),
         (4, 4, 0b01, 0, 0, 1, 0, "4 - 4 = 0 (zero)"),
 
         # MULTIPLICACIÓN (op = 10)
         (2, 3, 0b10, 6, 0, 0, 0, "2 * 3 = 6"),
         (3, 3, 0b10, 9, 0, 0, 0, "3 * 3 = 9"),
-        (5, 5, 0b10, 25 & 0xF, 1, 0, 0, "5 * 5 = 25 → y=9, c=1"),  # 25 = 0b011001 → y=1001, c=1
+        (5, 5, 0b10, 9, 1, 0, 0, "5 * 5 = 25 → overflow"),
         (0, 7, 0b10, 0, 0, 1, 0, "0 * 7 = 0 (zero)"),
 
         # DIVISIÓN (op = 11)
@@ -61,7 +61,7 @@ async def test_alu_2bit(dut):
         dut.ui_in.value = ui_val
 
         # Esperar un poco (diseño combinacional)
-        await Timer(1, units="us")
+        await Timer(2, units="us")
         await ClockCycles(dut.clk, 1)
 
         # Leer salidas
@@ -78,4 +78,4 @@ async def test_alu_2bit(dut):
 
         dut._log.info(f"PASS: {desc} → y={y}, c={c}, z={z}, e={e}")
 
-    dut._log.info("Todas las pruebas de la ALU pasaron correctamente")
+    dut._log.info("=== Todas las pruebas de la ALU pasaron correctamente ===")
